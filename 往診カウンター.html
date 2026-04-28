@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>往診カウンター</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=DM+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0f1923;
+    --surface: #162030;
+    --surface2: #1e2d3d;
+    --border: #2a3f55;
+    --accent: #00c9a7;
+    --accent2: #0091ff;
+    --warn: #ff6b6b;
+    --gold: #ffd166;
+    --text: #e8f0f7;
+    --text-muted: #7a9bbf;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Noto Sans JP', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: auto; }
+
+  /* ── ヘッダー ── */
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+  .header-left h1 { font-size: 20px; font-weight: 900; letter-spacing: 0.05em; color: var(--accent); }
+  .header-left .date-display { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .header-actions { display: flex; gap: 10px; }
+
+  .btn { padding: 8px 16px; border-radius: 6px; border: none; font-family: 'Noto Sans JP', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.15s; }
+  .btn:hover { opacity: 0.85; transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn-reset  { background: var(--warn);   color: white; }
+  .btn-export { background: var(--accent); color: #0f1923; }
+  .btn-cancel { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+
+  /* ── 合計バー ── */
+  .total-bar { background: #0d2137; border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+  .total-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .total-label { font-size: 10px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.04em; }
+  .total-value { font-family: 'DM Mono', monospace; font-size: 24px; font-weight: 700; color: var(--gold); line-height: 1; }
+  .total-divider { width: 1px; height: 36px; background: var(--border); flex-shrink: 0; }
+  .grand-total .total-value { font-size: 34px; color: var(--accent); }
+
+  /* ── 設定エリア ── */
+  .config-section { padding: 16px 24px 12px; }
+  .config-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .config-header h3 { font-size: 12px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.08em; text-transform: uppercase; }
+
+  .btn-add-doc {
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 12px; border-radius: 6px; border: 1px dashed var(--accent);
+    background: rgba(0,201,167,0.08); color: var(--accent);
+    font-family: 'Noto Sans JP', sans-serif; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .btn-add-doc:hover { background: rgba(0,201,167,0.16); }
+
+  .doctor-configs { display: flex; flex-wrap: wrap; gap: 10px; }
+
+  .doctor-config-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+    min-width: 155px; position: relative;
+  }
+
+  .card-top { display: flex; align-items: center; gap: 6px; }
+
+  .doc-name-input {
+    background: transparent; border: none; border-bottom: 1px solid var(--border);
+    color: var(--text); font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px; font-weight: 700; flex: 1; outline: none;
+    padding-bottom: 3px; transition: border-color 0.2s; min-width: 0;
+  }
+  .doc-name-input:focus { border-color: var(--accent2); }
+
+  .btn-remove-doc {
+    width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border);
+    background: rgba(255,107,107,0.1); color: var(--warn);
+    font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: all 0.15s; line-height: 1;
+  }
+  .btn-remove-doc:hover { background: rgba(255,107,107,0.25); }
+
+  .shift-selector { display: flex; flex-wrap: wrap; gap: 4px; }
+
+  .shift-btn {
+    padding: 3px 7px; border-radius: 4px; border: 1px solid var(--border);
+    font-family: 'Noto Sans JP', sans-serif; font-size: 11px; font-weight: 700;
+    cursor: pointer; background: transparent; color: var(--text-muted); transition: all 0.15s;
+  }
+  .shift-btn:hover { opacity: 0.8; }
+  .shift-btn.selected { border-color: transparent; color: #0f1923; }
+  .shift-btn[data-shift="昼①"].selected   { background: #5baff7; }
+  .shift-btn[data-shift="昼②"].selected   { background: #3d8ef0; }
+  .shift-btn[data-shift="昼③"].selected   { background: #2266cc; }
+  .shift-btn[data-shift="準夜①"].selected { background: #c39bd3; }
+  .shift-btn[data-shift="準夜②"].selected { background: #a57bbf; }
+  .shift-btn[data-shift="夜勤"].selected  { background: #76d7c4; color: #0f1923; }
+
+  /* ── テーブル ── */
+  .table-wrapper { padding: 16px 24px; overflow-x: auto; }
+  table { border-collapse: separate; border-spacing: 0; min-width: 500px; width: 100%; }
+
+  thead th { background: var(--surface2); padding: 10px 8px; font-size: 12px; font-weight: 700; text-align: center; border-bottom: 2px solid var(--border); white-space: nowrap; }
+  .th-label { background: var(--surface); color: var(--text-muted); font-size: 11px; text-align: left; padding-left: 12px !important; width: 90px; border-right: 2px solid var(--border); }
+  .th-rowtotal { background: var(--surface); color: var(--accent); font-size: 11px; font-weight: 700; border-left: 2px solid var(--border); min-width: 56px; }
+
+  .shift-badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 3px; margin-top: 3px; color: #0f1923; }
+
+  tbody tr:hover { background: rgba(0,201,167,0.03); }
+  td { border-bottom: 1px solid rgba(42,63,85,0.6); text-align: center; vertical-align: middle; }
+
+  td.time-label {
+    font-size: 12px; font-weight: 700; color: var(--text-muted);
+    text-align: left; padding: 8px 12px; border-right: 2px solid var(--border);
+    white-space: nowrap; background: var(--surface);
+    font-family: 'DM Mono', monospace; vertical-align: middle;
+  }
+
+  td.counter-cell { padding: 6px 4px; min-width: 90px; }
+  .counter-widget { display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .count-btn { width: 28px; height: 28px; border-radius: 50%; border: none; font-size: 16px; font-weight: 700; cursor: pointer; transition: all 0.12s; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .count-btn:hover { transform: scale(1.15); }
+  .count-btn:active { transform: scale(0.95); }
+  .btn-minus { background: rgba(255,107,107,0.15); color: var(--warn);   border: 1px solid rgba(255,107,107,0.3); }
+  .btn-plus  { background: rgba(0,201,167,0.15);  color: var(--accent); border: 1px solid rgba(0,201,167,0.3); }
+
+  .count-display { font-family: 'DM Mono', monospace; font-size: 22px; font-weight: 700; color: var(--text); min-width: 28px; text-align: center; transition: transform 0.1s, color 0.2s; }
+  .count-display.bump { transform: scale(1.4); color: var(--accent); }
+  .count-display.nonzero { color: var(--gold); }
+
+  td.memo-cell { padding: 4px 6px; background: rgba(14,25,37,0.6); border-bottom: 2px solid var(--border); min-width: 90px; }
+  .memo-row-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 26px; }
+
+  .time-tag { display: inline-flex; align-items: center; gap: 4px; background: rgba(0,145,255,0.12); border: 1px solid rgba(0,145,255,0.3); color: #5baff7; border-radius: 4px; padding: 2px 6px; font-size: 12px; font-family: 'DM Mono', monospace; font-weight: 500; animation: tagIn 0.15s ease; }
+  @keyframes tagIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .tag-del { background: none; border: none; color: rgba(91,175,247,0.45); cursor: pointer; font-size: 13px; line-height: 1; padding: 0 1px; transition: color 0.1s; }
+  .tag-del:hover { color: var(--warn); }
+  .tag-input { background: transparent; border: none; outline: none; font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text-muted); width: 80px; padding: 2px 4px; }
+  .tag-input::placeholder { color: rgba(122,155,191,0.3); font-size: 11px; }
+
+  td.row-total-cell { background: rgba(0,201,167,0.08); border-left: 2px solid var(--border); font-family: 'DM Mono', monospace; font-size: 20px; font-weight: 700; color: var(--accent); padding: 0 8px; }
+
+  tr.total-row td { background: var(--surface2); border-top: 2px solid var(--border); padding: 10px 8px; font-family: 'DM Mono', monospace; font-size: 15px; font-weight: 700; color: var(--gold); }
+  tr.total-row td.time-label { color: var(--text-muted); font-family: 'Noto Sans JP', sans-serif; font-size: 12px; background: var(--surface2); }
+  tr.total-row td.row-total-cell { font-size: 22px; color: var(--accent); background: rgba(0,201,167,0.12); }
+
+  /* ── 備考 ── */
+  .memo-section { padding: 0 24px 24px; }
+  .memo-section h3 { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .memo-area { width: 100%; min-height: 80px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; color: var(--text); font-family: 'Noto Sans JP', sans-serif; font-size: 13px; resize: vertical; outline: none; transition: border-color 0.2s; }
+  .memo-area:focus { border-color: var(--accent); }
+  .memo-area::placeholder { color: var(--text-muted); opacity: 0.5; }
+
+  /* ── モーダル ── */
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 200; align-items: center; justify-content: center; }
+  .overlay.show { display: flex; }
+  .modal { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 28px 32px; text-align: center; max-width: 340px; }
+  .modal h2 { font-size: 18px; font-weight: 900; margin-bottom: 10px; }
+  .modal p { font-size: 13px; color: var(--text-muted); margin-bottom: 24px; line-height: 1.6; }
+  .modal-actions { display: flex; gap: 12px; justify-content: center; }
+  .export-modal pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px; font-family: 'DM Mono', monospace; font-size: 11px; text-align: left; white-space: pre; overflow-x: auto; color: var(--accent); max-height: 260px; overflow-y: auto; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>🏥 往診カウンター</h1>
+    <div class="date-display" id="dateDisplay"></div>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-export" onclick="showExport()">📋 集計コピー</button>
+    <button class="btn btn-reset"  onclick="showReset()">🔄 リセット</button>
+  </div>
+</header>
+
+<div class="total-bar" id="totalBar"></div>
+
+<div class="config-section">
+  <div class="config-header">
+    <h3>👨‍⚕️ 先生と担当勤務帯</h3>
+    <button class="btn-add-doc" onclick="addDoctor()">＋ 先生を追加</button>
+  </div>
+  <div class="doctor-configs" id="doctorConfigs"></div>
+</div>
+
+<div class="table-wrapper">
+  <table id="mainTable">
+    <thead><tr id="headerRow"></tr></thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+</div>
+
+<div class="memo-section">
+  <h3>📝 備考・申し送り</h3>
+  <textarea class="memo-area" id="memoArea" placeholder="特記事項・申し送り内容をここに入力..."></textarea>
+</div>
+
+<!-- リセット確認 -->
+<div class="overlay" id="resetOverlay">
+  <div class="modal">
+    <h2 style="color:var(--warn);">⚠️ リセット確認</h2>
+    <p>全てのカウントと時刻メモをゼロに戻します。<br>この操作は取り消せません。</p>
+    <div class="modal-actions">
+      <button class="btn btn-cancel" onclick="hideReset()">キャンセル</button>
+      <button class="btn btn-reset"  onclick="doReset()">リセットする</button>
+    </div>
+  </div>
+</div>
+
+<!-- 集計 -->
+<div class="overlay" id="exportOverlay">
+  <div class="modal export-modal" style="max-width:480px;width:90%;">
+    <h2 style="color:var(--accent);">📋 集計テキスト</h2>
+    <p style="margin-bottom:12px;">以下をコピーしてExcelや記録に貼り付けてください</p>
+    <pre id="exportText"></pre>
+    <div class="modal-actions">
+      <button class="btn btn-cancel" onclick="hideExport()">閉じる</button>
+      <button class="btn btn-export" onclick="copyExport()">コピーする</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SHIFTS = ["昼①","昼②","昼③","準夜①","準夜②","夜勤"];
+const SHIFT_COLORS = {
+  "昼①":"#5baff7","昼②":"#3d8ef0","昼③":"#2266cc",
+  "準夜①":"#c39bd3","準夜②":"#a57bbf","夜勤":"#76d7c4"
+};
+const TIMES = ["8-12時","12-17時","17-21時","21-08時"];
+
+// デフォルト6先生（A〜C = 昼③、D = 準夜①、E = 準夜②、F = 夜勤）
+let doctors = [
+  {name:"A先生", shift:"昼③"},
+  {name:"B先生", shift:"昼③"},
+  {name:"C先生", shift:"昼③"},
+  {name:"D先生", shift:"準夜①"},
+  {name:"E先生", shift:"準夜②"},
+  {name:"F先生", shift:"夜勤"},
+];
+
+// counts[di][ti], memos[di][ti]
+let counts = [];
+let memos  = [];
+
+function initData() {
+  counts = doctors.map(() => Array(TIMES.length).fill(0));
+  memos  = doctors.map(() => Array.from({length: TIMES.length}, () => []));
+}
+
+// ===== 日付 =====
+document.getElementById('dateDisplay').textContent =
+  new Date().toLocaleDateString('ja-JP', {year:'numeric', month:'long', day:'numeric', weekday:'long'});
+
+// ===== 先生追加 =====
+function addDoctor() {
+  const names = ["G先生","H先生","I先生","J先生","K先生","L先生","M先生","N先生","O先生","P先生"];
+  const usedNames = doctors.map(d => d.name);
+  const newName = names.find(n => !usedNames.includes(n)) || `先生${doctors.length + 1}`;
+  doctors.push({name: newName, shift: "昼①"});
+  counts.push(Array(TIMES.length).fill(0));
+  memos.push(Array.from({length: TIMES.length}, () => []));
+  buildAll();
+}
+
+// ===== 先生削除 =====
+function removeDoctor(di) {
+  if (doctors.length <= 1) return;
+  doctors.splice(di, 1);
+  counts.splice(di, 1);
+  memos.splice(di, 1);
+  buildAll();
+}
+
+// ===== 全体再構築 =====
+function buildAll() {
+  buildConfigs();
+  buildHeader();
+  buildBody();
+  buildTotalBar();
+  recalc();
+}
+
+// ===== 設定カード =====
+function buildConfigs() {
+  const wrap = document.getElementById('doctorConfigs');
+  wrap.innerHTML = '';
+  doctors.forEach((doc, di) => {
+    const card = document.createElement('div');
+    card.className = 'doctor-config-card';
+
+    // 上段：名前 + 削除ボタン
+    const top = document.createElement('div');
+    top.className = 'card-top';
+
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.className = 'doc-name-input';
+    inp.value = doc.name; inp.placeholder = `先生${di+1}`;
+    inp.oninput = e => {
+      doctors[di].name = e.target.value || `先生${di+1}`;
+      const hdr = document.getElementById(`hdr${di}`);
+      const lbl = document.getElementById(`barLabel${di}`);
+      if (hdr) hdr.textContent = doctors[di].name;
+      if (lbl) lbl.textContent = doctors[di].name;
+    };
+
+    const rmBtn = document.createElement('button');
+    rmBtn.className = 'btn-remove-doc'; rmBtn.title = '削除';
+    rmBtn.textContent = '×';
+    rmBtn.onclick = () => removeDoctor(di);
+
+    top.appendChild(inp); top.appendChild(rmBtn);
+    card.appendChild(top);
+
+    // 勤務帯選択
+    const sel = document.createElement('div');
+    sel.className = 'shift-selector';
+    SHIFTS.forEach(s => {
+      const b = document.createElement('button');
+      b.className = 'shift-btn' + (doc.shift === s ? ' selected' : '');
+      b.dataset.shift = s; b.textContent = s;
+      b.onclick = () => {
+        doctors[di].shift = s;
+        card.querySelectorAll('.shift-btn').forEach(btn =>
+          btn.classList.toggle('selected', btn.dataset.shift === s));
+        // ヘッダーのバッジだけ更新
+        const badge = document.getElementById(`badge${di}`);
+        if (badge) {
+          badge.textContent = s;
+          badge.style.background = SHIFT_COLORS[s] || '#888';
+        }
+      };
+      sel.appendChild(b);
+    });
+    card.appendChild(sel);
+    wrap.appendChild(card);
+  });
+}
+
+// ===== ヘッダー =====
+function buildHeader() {
+  const row = document.getElementById('headerRow');
+  row.innerHTML = '';
+
+  const th0 = mkEl('th','th-label'); th0.textContent = '時間帯'; row.appendChild(th0);
+
+  doctors.forEach((doc, di) => {
+    const th = mkEl('th','th-doctor');
+    th.style.minWidth = '105px';
+    const badge = document.createElement('span');
+    badge.className = 'shift-badge'; badge.id = `badge${di}`;
+    badge.style.background = SHIFT_COLORS[doc.shift] || '#888';
+    badge.textContent = doc.shift;
+    const nameSpan = document.createElement('span');
+    nameSpan.id = `hdr${di}`; nameSpan.textContent = doc.name;
+    th.appendChild(nameSpan);
+    th.appendChild(document.createElement('br'));
+    th.appendChild(badge);
+    row.appendChild(th);
+  });
+
+  const thT = mkEl('th','th-rowtotal'); thT.textContent = '合計'; row.appendChild(thT);
+}
+
+// ===== テーブル本体 =====
+function buildBody() {
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+
+  TIMES.forEach((time, ti) => {
+    // カウント行
+    const trC = document.createElement('tr');
+    const tdL = mkEl('td','time-label'); tdL.rowSpan = 2; tdL.textContent = time; trC.appendChild(tdL);
+
+    doctors.forEach((doc, di) => {
+      const td = mkEl('td','counter-cell');
+      const w = document.createElement('div'); w.className = 'counter-widget';
+      const bm = mkBtn('−','count-btn btn-minus', () => change(di,ti,-1));
+      const dsp = document.createElement('span');
+      dsp.className = 'count-display'; dsp.id = `c_${di}_${ti}`;
+      dsp.textContent = counts[di][ti];
+      if (counts[di][ti] > 0) dsp.classList.add('nonzero');
+      const bp = mkBtn('+','count-btn btn-plus', () => change(di,ti,+1));
+      w.append(bm,dsp,bp); td.appendChild(w); trC.appendChild(td);
+    });
+
+    const trt = mkEl('td','row-total-cell'); trt.rowSpan = 2; trt.id = `rowtotal_${ti}`; trC.appendChild(trt);
+    tbody.appendChild(trC);
+
+    // メモ行
+    const trM = document.createElement('tr');
+    doctors.forEach((doc, di) => {
+      const td = mkEl('td','memo-cell');
+      td.appendChild(buildMemoInner(di,ti));
+      trM.appendChild(td);
+    });
+    tbody.appendChild(trM);
+  });
+
+  // 合計行
+  const trT = document.createElement('tr'); trT.className = 'total-row';
+  const tTL = mkEl('td','time-label'); tTL.textContent = '1日合計'; trT.appendChild(tTL);
+  doctors.forEach((doc, di) => {
+    const td = document.createElement('td'); td.id = `daytotal_${di}`; td.textContent = '0'; trT.appendChild(td);
+  });
+  const tg = mkEl('td','row-total-cell'); tg.id = 'grandtotal'; tg.textContent = '0'; trT.appendChild(tg);
+  tbody.appendChild(trT);
+}
+
+// ===== メモ =====
+function buildMemoInner(di, ti) {
+  const wrap = document.createElement('div');
+  wrap.className = 'memo-row-inner'; wrap.id = `memo_${di}_${ti}`;
+  renderMemo(wrap, di, ti);
+  return wrap;
+}
+
+function renderMemo(wrap, di, ti) {
+  wrap.innerHTML = '';
+  memos[di][ti].forEach((t, idx) => {
+    wrap.appendChild(makeTag(t, () => { memos[di][ti].splice(idx,1); refreshMemo(di,ti); }));
+  });
+  const inp = document.createElement('input');
+  inp.className = 'tag-input'; inp.placeholder = '+ 時刻メモ';
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && inp.value.trim()) {
+      e.preventDefault(); memos[di][ti].push(inp.value.trim()); inp.value = ''; refreshMemo(di,ti);
+    }
+    if (e.key === 'Backspace' && inp.value === '' && memos[di][ti].length > 0) {
+      memos[di][ti].pop(); refreshMemo(di,ti);
+    }
+  });
+  wrap.appendChild(inp);
+}
+
+function refreshMemo(di, ti) {
+  const wrap = document.getElementById(`memo_${di}_${ti}`);
+  if (wrap) renderMemo(wrap, di, ti);
+}
+
+function makeTag(text, onDel) {
+  const span = document.createElement('span'); span.className = 'time-tag';
+  span.appendChild(document.createTextNode(text));
+  const btn = document.createElement('button'); btn.className = 'tag-del'; btn.textContent = '×'; btn.onclick = onDel;
+  span.appendChild(btn);
+  return span;
+}
+
+// ===== 合計バー =====
+function buildTotalBar() {
+  const bar = document.getElementById('totalBar'); bar.innerHTML = '';
+  const g = document.createElement('div'); g.className = 'total-item grand-total';
+  g.innerHTML = `<span class="total-label">本日の往診総数</span><span class="total-value" id="barGrand">0</span>`;
+  bar.appendChild(g);
+  bar.appendChild(Object.assign(document.createElement('div'),{className:'total-divider'}));
+  doctors.forEach((doc, di) => {
+    const item = document.createElement('div'); item.className = 'total-item';
+    item.innerHTML = `<span class="total-label" id="barLabel${di}">${doc.name}</span><span class="total-value" id="barVal${di}">0</span>`;
+    bar.appendChild(item);
+  });
+}
+
+// ===== カウント =====
+function change(di, ti, delta) {
+  counts[di][ti] = Math.max(0, counts[di][ti] + delta);
+  const el = document.getElementById(`c_${di}_${ti}`);
+  if (!el) return;
+  el.textContent = counts[di][ti];
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  setTimeout(() => el.classList.remove('bump'), 200);
+  el.classList.toggle('nonzero', counts[di][ti] > 0);
+  recalc();
+}
+
+function recalc() {
+  let grand = 0;
+  TIMES.forEach((_, ti) => {
+    let rowT = 0;
+    doctors.forEach((_, di) => rowT += counts[di][ti]);
+    const rt = document.getElementById(`rowtotal_${ti}`);
+    if (rt) rt.textContent = rowT;
+    grand += rowT;
+  });
+  doctors.forEach((_, di) => {
+    const dt = TIMES.reduce((a,_,ti) => a + counts[di][ti], 0);
+    const el = document.getElementById(`daytotal_${di}`); if (el) el.textContent = dt;
+    const bv = document.getElementById(`barVal${di}`);    if (bv) bv.textContent = dt;
+  });
+  const gc = document.getElementById('grandtotal'); if (gc) gc.textContent = grand;
+  const bg = document.getElementById('barGrand');   if (bg) bg.textContent = grand;
+}
+
+// ===== リセット =====
+function showReset() { document.getElementById('resetOverlay').classList.add('show'); }
+function hideReset() { document.getElementById('resetOverlay').classList.remove('show'); }
+function doReset() {
+  initData();
+  hideReset();
+  buildAll();
+}
+
+// ===== 集計 =====
+function showExport() {
+  const ds = new Date().toLocaleDateString('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  let text = `【往診カウンター集計】${ds}\n${'='.repeat(44)}\n`;
+  doctors.forEach((doc, di) => {
+    const dt = TIMES.reduce((a,_,ti) => a + counts[di][ti], 0);
+    text += `\n■ ${doc.name}（${doc.shift}）合計: ${dt}件\n`;
+    TIMES.forEach((time, ti) => {
+      if (counts[di][ti] > 0 || memos[di][ti].length > 0) {
+        text += `  ${time.padEnd(8)} ${counts[di][ti]}件`;
+        if (memos[di][ti].length > 0) text += `  [${memos[di][ti].join(', ')}]`;
+        text += '\n';
+      }
+    });
+  });
+  const grand = doctors.reduce((a,_,di) => a + TIMES.reduce((b,_,ti) => b + counts[di][ti], 0), 0);
+  text += `\n${'='.repeat(44)}\n本日の往診総数: ${grand}件\n`;
+  const memo = document.getElementById('memoArea').value;
+  if (memo.trim()) text += `\n【備考・申し送り】\n${memo}\n`;
+  document.getElementById('exportText').textContent = text;
+  document.getElementById('exportOverlay').classList.add('show');
+}
+function hideExport() { document.getElementById('exportOverlay').classList.remove('show'); }
+function copyExport() {
+  navigator.clipboard.writeText(document.getElementById('exportText').textContent).then(() => {
+    const b = document.querySelector('.export-modal .btn-export');
+    b.textContent = '✅ コピーしました';
+    setTimeout(() => b.textContent = 'コピーする', 2000);
+  });
+}
+
+// ===== ユーティリティ =====
+function mkEl(tag, cls) { const e = document.createElement(tag); e.className = cls; return e; }
+function mkBtn(txt, cls, fn) { const b = document.createElement('button'); b.className = cls; b.textContent = txt; b.onclick = fn; return b; }
+
+// ===== 起動 =====
+initData();
+buildAll();
+</script>
+</body>
+</html>
